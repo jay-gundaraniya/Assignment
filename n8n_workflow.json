@@ -1,0 +1,227 @@
+{
+  "name": "Zack D. Films Video Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days"
+            }
+          ]
+        }
+      },
+      "name": "Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "position": [
+        250,
+        300
+      ],
+      "typeVersion": 1,
+      "id": "schedule_node"
+    },
+    {
+      "parameters": {
+        "model": "gpt-4-turbo",
+        "prompt": "You are a creative director. Generate a 1-sentence idea for a 3D animated short video similar to 'Zack D. Films', focusing on a fascinating scientific or weird phenomenon."
+      },
+      "name": "Idea Generation",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "position": [
+        450,
+        300
+      ],
+      "typeVersion": 1,
+      "id": "idea_node"
+    },
+    {
+      "parameters": {
+        "model": "gpt-4-turbo",
+        "prompt": "=# Write a 30-second voiceover script and 3 distinct image generation prompts for a 3D animation pipeline based on this idea: {{ $json.text }}. Output as JSON with 'script' and 'image_prompts' (array)."
+      },
+      "name": "Script & Prompts",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "position": [
+        650,
+        300
+      ],
+      "typeVersion": 1,
+      "id": "script_node"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.elevenlabs.io/v1/text-to-speech/voice_id",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "xi-api-key",
+              "value": "YOUR_ELEVENLABS_KEY"
+            }
+          ]
+        },
+        "options": {},
+        "bodyParametersUi": {
+          "parameter": [
+            {
+              "name": "text",
+              "value": "={{ $json.text.script }}"
+            }
+          ]
+        }
+      },
+      "name": "ElevenLabs Voiceover",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        850,
+        150
+      ],
+      "typeVersion": 4.1,
+      "id": "voice_node"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.replicate.com/v1/predictions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Token YOUR_REPLICATE_KEY"
+            }
+          ]
+        },
+        "options": {},
+        "bodyParametersUi": {
+          "parameter": [
+            {
+              "name": "version",
+              "value": "runwayml/gen-3-alpha"
+            },
+            {
+              "name": "input",
+              "value": "={{ {\"prompt\": $json.text.image_prompts[0] + \" in Zack D. Films 3D style\"} }}"
+            }
+          ]
+        }
+      },
+      "name": "Generate Video (Runway/Luma)",
+      "type": "n8n-nodes-base.httpRequest",
+      "position": [
+        850,
+        450
+      ],
+      "typeVersion": 4.1,
+      "id": "video_node"
+    },
+    {
+      "parameters": {
+        "command": "ffmpeg -i {{$node['Generate Video (Runway/Luma)'].json.video_url}} -i {{$node['ElevenLabs Voiceover'].json.audio_url}} -c:v copy -c:a aac final_video.mp4"
+      },
+      "name": "Assemble Video",
+      "type": "n8n-nodes-base.executeCommand",
+      "position": [
+        1100,
+        300
+      ],
+      "typeVersion": 1,
+      "id": "assemble_node"
+    },
+    {
+      "parameters": {
+        "operation": "upload",
+        "title": "={{ $node['Script & Prompts'].json.text.idea }}",
+        "description": "Auto-generated 3D scientific animation.",
+        "videoUrl": "final_video.mp4"
+      },
+      "name": "Publish to YouTube",
+      "type": "n8n-nodes-base.youTube",
+      "position": [
+        1300,
+        300
+      ],
+      "typeVersion": 1,
+      "id": "publish_node"
+    }
+  ],
+  "connections": {
+    "Schedule": {
+      "main": [
+        [
+          {
+            "node": "Idea Generation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Idea Generation": {
+      "main": [
+        [
+          {
+            "node": "Script & Prompts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Script & Prompts": {
+      "main": [
+        [
+          {
+            "node": "ElevenLabs Voiceover",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Video (Runway/Luma)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "ElevenLabs Voiceover": {
+      "main": [
+        [
+          {
+            "node": "Assemble Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Video (Runway/Luma)": {
+      "main": [
+        [
+          {
+            "node": "Assemble Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble Video": {
+      "main": [
+        [
+          {
+            "node": "Publish to YouTube",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "f0fe1b54-7f13-41bb-a9bf-2cd6a1a457c1"
+}
